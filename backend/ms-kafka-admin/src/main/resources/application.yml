@@ -1,0 +1,25 @@
+server:
+  port: 8084
+
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.oauth2.resource.servlet.OAuth2ResourceServerAutoConfiguration
+
+  # ─── Kafka Admin ──────────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092,localhost:9093,localhost:9094}
+    admin:
+      fail-fast: false   # no falla en startup si Kafka no está disponible
+
+  # ─── Security / JWT ─────────────────────────────────────────────────────────
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:}
+
+# ─── Propiedades propias de ms-kafka-admin ────────────────────────────────────
+app:
+  kafka:
+    default-partitions: 3
+    default-replication-factor: 3
