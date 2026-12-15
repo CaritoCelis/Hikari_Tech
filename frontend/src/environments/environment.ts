@@ -1,9 +1,11 @@
+// Desarrollo local: el frontend llama directo a los microservicios en este PC.
+// Para usar API Gateway en AWS: npm run start:aws (environment.aws.ts).
 export const environment = {
   production: false,
 
-  apiBaseUrl:        'https://52iq3voy8b.execute-api.us-east-1.amazonaws.com/test',
-  pedidosBaseUrl:    'https://ncp6y73mt0.execute-api.us-east-1.amazonaws.com/test',
-  adminBaseUrl:      'https://6b91dqiq83.execute-api.us-east-1.amazonaws.com/test',
+  apiBaseUrl:        'http://localhost:8081',
+  pedidosBaseUrl:    'http://localhost:8082',
+  adminBaseUrl:      'http://localhost:8083',
   kafkaAdminBaseUrl: 'http://localhost:8084',
 
   cognito: {
