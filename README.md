@@ -107,7 +107,48 @@ La clave del mensaje es el `id` de la entidad, garantizando orden por partición
 
 ---
 
-## Levantar en local
+## Levantar todo con Docker (un solo comando)
+
+`backend/docker-compose.full.yml` levanta MySQL, el clúster RabbitMQ de 2 nodos (rabbit2 se
+une solo a rabbit1), el clúster Kafka (3 Zookeeper + 3 brokers + Kafka UI) y los 4
+microservicios. No necesita Java, Maven ni la base de datos de AWS: solo Docker Desktop.
+
+```powershell
+cd backend
+docker compose -f docker-compose.full.yml up -d --build
+```
+
+La primera vez tarda varios minutos (descarga imágenes y compila los microservicios).
+Después, el frontend se levanta aparte con `cd frontend` y `npm start`.
+
+| Servicio | URL |
+|---|---|
+| Frontend | http://localhost:4200 |
+| ms-productos / ms-pedidos / ms-rabbit-admin / ms-kafka-admin | http://localhost:8081 … 8084 |
+| RabbitMQ (nodo 1 / nodo 2) | http://localhost:15672 / http://localhost:15673 (guest/guest) |
+| Kafka UI | http://localhost:8090 |
+| MySQL | localhost:3307 (root/root) |
+
+Opcional, en un archivo `backend/.env`:
+- `JWK_SET_URI=https://cognito-idp.us-east-1.amazonaws.com/us-east-1_FiIcrh4Jk/.well-known/jwks.json`
+  activa la validación del JWT (sin token → 401, con token → 200).
+- `MAIL_PASSWORD=...` (contraseña de aplicación de Gmail) para que ms-pedidos envíe correos.
+
+Comandos útiles:
+
+```powershell
+docker compose -f docker-compose.full.yml ps                  # estado de los 14 contenedores
+docker compose -f docker-compose.full.yml logs -f ms-pedidos  # logs de un servicio
+docker exec rabbit1 rabbitmqctl cluster_status                # clúster de 2 nodos
+docker compose -f docker-compose.full.yml down                # apagar (los datos quedan en volúmenes)
+```
+
+> No lo levantes junto con `docker-compose.yml`, `docker-compose.cluster.yml` ni
+> `docker-compose.kafka.yml`: usan los mismos puertos y nombres de contenedor.
+
+---
+
+## Levantar en local (sin Docker para los microservicios)
 
 > En modo local los microservicios arrancan **sin validar JWT** (`JWK_SET_URI` vacío → `permitAll`).
 
@@ -368,6 +409,7 @@ HikariTech/
 │   ├── docker-compose.yml               RabbitMQ local (nodo único)
 │   ├── docker-compose.cluster.yml       RabbitMQ clúster 2 nodos (EC2)
 │   ├── docker-compose.kafka.yml         Kafka 3 brokers + 3 Zookeepers + Kafka UI
+│   ├── docker-compose.full.yml          Todo junto: MySQL + RabbitMQ x2 + Kafka + 4 microservicios
 │   └── .env.example                     Plantilla de variables de entorno
 ├── frontend/                    Angular 18 + AWS Amplify v6 (Cognito PKCE)
 │   └── src/
