@@ -36,7 +36,10 @@ public class SecurityConfig {
                     .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 ->
-                    oauth2.jwt(jwt -> jwt.jwkSetUri(jwkSetUri))
+                    oauth2.jwt(jwt ->
+                        jwt.jwkSetUri(jwkSetUri)
+                           .jwtAuthenticationConverter(new CognitoJwtConverter())
+                    )
                 );
         }
 
