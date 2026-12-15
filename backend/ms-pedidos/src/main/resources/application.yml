@@ -109,3 +109,10 @@ app:
       pedido-creado: pedido.creado
       pedido-estado: pedido.estado
     dlx: pedidos.dlx
+
+# El chequeo de correo de /actuator/health falla si MAIL_PASSWORD está vacío;
+# se desactiva para que el health refleje solo BD y brokers.
+management:
+  health:
+    mail:
+      enabled: false
