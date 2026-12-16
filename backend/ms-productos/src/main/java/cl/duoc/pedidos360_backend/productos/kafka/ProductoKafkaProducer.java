@@ -24,7 +24,7 @@ public class ProductoKafkaProducer {
 
     private static final Logger log = LoggerFactory.getLogger(ProductoKafkaProducer.class);
 
-    private final KafkaTemplate<String, ProductoKafkaEventoDTO> kafkaTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     @Value("${app.kafka.topics.productos-eventos:productos-eventos}")
     private String topicProductosEventos;
@@ -32,7 +32,7 @@ public class ProductoKafkaProducer {
     @Value("${app.kafka.topics.productos-inventario:productos-inventario}")
     private String topicProductosInventario;
 
-    public ProductoKafkaProducer(KafkaTemplate<String, ProductoKafkaEventoDTO> kafkaTemplate) {
+    public ProductoKafkaProducer(KafkaTemplate<String, Object> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 
@@ -72,7 +72,7 @@ public class ProductoKafkaProducer {
         String key = String.valueOf(evento.getProductoId());
         log.info("[KAFKA-PRODUCER] Publicando {} → tópico={} key={}", logTipoEvento, topico, key);
 
-        CompletableFuture<SendResult<String, ProductoKafkaEventoDTO>> future =
+        CompletableFuture<SendResult<String, Object>> future =
                 kafkaTemplate.send(topico, key, evento);
 
         future.whenComplete((result, ex) -> {

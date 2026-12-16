@@ -4,6 +4,7 @@ import cl.duoc.pedidos360_backend.pedidos.client.ProductoClient;
 import cl.duoc.pedidos360_backend.pedidos.client.ProductoDTO;
 import cl.duoc.pedidos360_backend.pedidos.entity.DetallePedido;
 import cl.duoc.pedidos360_backend.pedidos.entity.Pedido;
+import cl.duoc.pedidos360_backend.pedidos.kafka.PedidoKafkaProducer;
 import cl.duoc.pedidos360_backend.pedidos.messaging.PedidoProducer;
 import cl.duoc.pedidos360_backend.pedidos.repository.PedidoRepository;
 import cl.duoc.pedidos360_backend.pedidos.service.PedidoService;
@@ -27,7 +28,10 @@ class PedidoServiceTest {
     private ProductoClient productoClient;
 
     @Mock
-    private PedidoProducer pedidoProducer;   // nuevo mock requerido por el constructor
+    private PedidoProducer pedidoProducer;
+
+    @Mock
+    private PedidoKafkaProducer pedidoKafkaProducer;
 
     @Test
     void crear_lanzaExcepcionSiNoHayStock() {
@@ -41,7 +45,7 @@ class PedidoServiceTest {
         Pedido pedido = new Pedido("cliente-123");
         pedido.getItems().add(new DetallePedido(1L, 5, null));
 
-        PedidoService service = new PedidoService(pedidoRepository, productoClient, pedidoProducer);
+        PedidoService service = new PedidoService(pedidoRepository, productoClient, pedidoProducer, pedidoKafkaProducer);
 
         assertThrows(IllegalArgumentException.class, () -> service.crear(pedido));
     }

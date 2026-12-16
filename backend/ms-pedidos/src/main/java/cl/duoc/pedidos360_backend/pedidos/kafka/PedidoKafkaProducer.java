@@ -24,7 +24,7 @@ public class PedidoKafkaProducer {
 
     private static final Logger log = LoggerFactory.getLogger(PedidoKafkaProducer.class);
 
-    private final KafkaTemplate<String, PedidoKafkaEventoDTO> kafkaTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     @Value("${app.kafka.topics.pedidos-eventos:pedidos-eventos}")
     private String topicPedidosEventos;
@@ -32,7 +32,7 @@ public class PedidoKafkaProducer {
     @Value("${app.kafka.topics.pedidos-auditoria:pedidos-auditoria}")
     private String topicPedidosAuditoria;
 
-    public PedidoKafkaProducer(KafkaTemplate<String, PedidoKafkaEventoDTO> kafkaTemplate) {
+    public PedidoKafkaProducer(KafkaTemplate<String, Object> kafkaTemplate) {
         this.kafkaTemplate = kafkaTemplate;
     }
 
@@ -44,7 +44,7 @@ public class PedidoKafkaProducer {
         String key = String.valueOf(evento.getPedidoId());
         log.info("[KAFKA-PRODUCER] Publicando PEDIDO_CREADO → tópico={} key={}", topicPedidosEventos, key);
 
-        CompletableFuture<SendResult<String, PedidoKafkaEventoDTO>> future =
+        CompletableFuture<SendResult<String, Object>> future =
                 kafkaTemplate.send(topicPedidosEventos, key, evento);
 
         future.whenComplete((result, ex) -> {
@@ -67,7 +67,7 @@ public class PedidoKafkaProducer {
         log.info("[KAFKA-PRODUCER] Publicando ESTADO_ACTUALIZADO → tópico={} key={} estado={}",
                 topicPedidosEventos, key, evento.getEstado());
 
-        CompletableFuture<SendResult<String, PedidoKafkaEventoDTO>> future =
+        CompletableFuture<SendResult<String, Object>> future =
                 kafkaTemplate.send(topicPedidosEventos, key, evento);
 
         future.whenComplete((result, ex) -> {
@@ -91,7 +91,7 @@ public class PedidoKafkaProducer {
         log.info("[KAFKA-PRODUCER] Publicando AUDITORIA → tópico={} key={} tipoEvento={}",
                 topicPedidosAuditoria, key, evento.getTipoEvento());
 
-        CompletableFuture<SendResult<String, PedidoKafkaEventoDTO>> future =
+        CompletableFuture<SendResult<String, Object>> future =
                 kafkaTemplate.send(topicPedidosAuditoria, key, evento);
 
         future.whenComplete((result, ex) -> {
