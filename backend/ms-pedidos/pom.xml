@@ -80,6 +80,12 @@
             <artifactId>jackson-datatype-jsr310</artifactId>
         </dependency>
 
+        <!-- Endpoint /actuator/health para verificar que el servicio está arriba -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- Swagger / OpenAPI — documentación interactiva en /swagger-ui.html -->
         <dependency>
             <groupId>org.springdoc</groupId>

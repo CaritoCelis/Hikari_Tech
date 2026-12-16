@@ -25,7 +25,10 @@ import java.util.Map;
 public class RabbitAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(RabbitAdminService.class);
-    private static final String VHOST = "%2F";   // "/" URL-encoded
+    // Vhost por defecto "/". RestClient codifica las variables de la URI, así que
+    // "/" llega a RabbitMQ como %2F. (Escribir "%2F" aquí se codificaba dos veces
+    // como %252F y RabbitMQ respondía 404.)
+    private static final String VHOST = "/";
 
     private final RestClient restClient;
 

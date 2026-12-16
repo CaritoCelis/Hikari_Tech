@@ -1,0 +1,178 @@
+## ─────────────────────────────────────────────────────────────────────────────
+## Docker Compose COMPLETO — Hikari Tech / Pedidos360 en local
+##
+## Levanta con un solo comando:
+##   - MySQL 8 (las 2 bases se crean con scripts/sql)
+##   - Clúster RabbitMQ de 2 nodos (rabbit2 se une solo a rabbit1)
+##   - Clúster Kafka: 3 Zookeeper + 3 brokers + Kafka UI (docker-compose.kafka.yml)
+##   - Los 4 microservicios Spring Boot
+##
+## Uso (desde la carpeta backend):
+##   docker compose -f docker-compose.full.yml up -d --build
+##   docker compose -f docker-compose.full.yml ps
+##   docker compose -f docker-compose.full.yml down        (apagar)
+##
+## El frontend se sigue levantando aparte: cd frontend && npm start
+##
+## Variables opcionales (archivo backend/.env):
+##   JWK_SET_URI    → activa la validación del JWT de Cognito (vacío = sin seguridad)
+##   MAIL_PASSWORD  → contraseña de aplicación de Gmail para enviar correos
+##
+## URLs:
+##   ms-productos 8081 · ms-pedidos 8082 · ms-rabbit-admin 8083 · ms-kafka-admin 8084
+##   RabbitMQ rabbit1 http://localhost:15672 · rabbit2 http://localhost:15673 (guest/guest)
+##   Kafka UI http://localhost:8090 · MySQL localhost:3307 (root/root)
+## ─────────────────────────────────────────────────────────────────────────────
+
+include:
+  - docker-compose.kafka.yml
+
+x-rabbit-node: &rabbit-node
+  image: rabbitmq:4-management
+  restart: unless-stopped
+  environment:
+    RABBITMQ_ERLANG_COOKIE: hikari-tech-cookie-local
+  volumes:
+    - ./docker/rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+  healthcheck:
+    test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+    interval: 10s
+    timeout: 10s
+    retries: 10
+    start_period: 20s
+
+x-microservicio: &microservicio
+  restart: on-failure
+  environment: &env-comun
+    JAVA_TOOL_OPTIONS: -Xmx256m
+    JWK_SET_URI: ${JWK_SET_URI:-}
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    DB_USER: root
+    DB_PASSWORD: root
+    # Spring usa "addresses" antes que host/port: se conecta a cualquiera de los 2 nodos.
+    SPRING_RABBITMQ_ADDRESSES: rabbit1:5672,rabbit2:5672
+    KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29093,kafka3:29094
+
+services:
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-hikari
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"   # 3307 en el host para no chocar con un MySQL instalado en el PC
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./scripts/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  rabbit1:
+    <<: *rabbit-node
+    hostname: rabbit1
+    container_name: rabbit1
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - ./docker/rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - rabbit1_data:/var/lib/rabbitmq
+
+  rabbit2:
+    <<: *rabbit-node
+    hostname: rabbit2
+    container_name: rabbit2
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - ./docker/rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - rabbit2_data:/var/lib/rabbitmq
+    depends_on:
+      rabbit1:
+        condition: service_healthy
+
+  ms-productos:
+    <<: *microservicio
+    build: ./ms-productos
+    container_name: ms-productos
+    environment:
+      <<: *env-comun
+      DB_NAME: pedidos360_productos
+    ports:
+      - "8081:8081"
+    depends_on: &deps-datos
+      mysql:
+        condition: service_healthy
+      rabbit1:
+        condition: service_healthy
+      rabbit2:
+        condition: service_healthy
+      kafka1:
+        condition: service_healthy
+      kafka2:
+        condition: service_healthy
+      kafka3:
+        condition: service_healthy
+
+  ms-pedidos:
+    <<: *microservicio
+    build: ./ms-pedidos
+    container_name: ms-pedidos
+    environment:
+      <<: *env-comun
+      DB_NAME: pedidos360_pedidos
+      PRODUCTOS_SERVICE_URL: http://ms-productos:8081
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    ports:
+      - "8082:8082"
+    depends_on:
+      <<: *deps-datos
+      ms-productos:
+        condition: service_started
+
+  ms-rabbit-admin:
+    build: ./ms-rabbit-admin
+    container_name: ms-rabbit-admin
+    restart: on-failure
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      JWK_SET_URI: ${JWK_SET_URI:-}
+      RABBITMQ_ADMIN_URL: http://rabbit1:15672/api
+      RABBITMQ_ADMIN_USER: guest
+      RABBITMQ_ADMIN_PASSWORD: guest
+    ports:
+      - "8083:8083"
+    depends_on:
+      rabbit1:
+        condition: service_healthy
+
+  ms-kafka-admin:
+    build: ./ms-kafka-admin
+    container_name: ms-kafka-admin
+    restart: on-failure
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      JWK_SET_URI: ${JWK_SET_URI:-}
+      KAFKA_BOOTSTRAP_SERVERS: kafka1:29092,kafka2:29093,kafka3:29094
+    ports:
+      - "8084:8084"
+    depends_on:
+      kafka1:
+        condition: service_healthy
+      kafka2:
+        condition: service_healthy
+      kafka3:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
+  rabbit1_data:
+  rabbit2_data:

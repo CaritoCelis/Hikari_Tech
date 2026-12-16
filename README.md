@@ -38,6 +38,10 @@ Frontend Angular (localhost:4200)
   Kafka UI :8090
 ```
 
+> El diagrama muestra el despliegue en AWS. **En local** (`docker-compose.full.yml`) no hay
+> API Gateway: el frontend llama directo a los microservicios en `localhost:8081`–`8084`,
+> MySQL corre en un contenedor y cada microservicio valida el JWT si se define `JWK_SET_URI`.
+
 ---
 
 ## Microservicios
@@ -67,8 +71,10 @@ Frontend Angular (localhost:4200)
 
 ### Flujo de notificaciones por email (JavaMailSender SMTP Gmail)
 
-- Al crear un pedido → `NotificacionConsumer` envía email de confirmación al cliente
-- Al cambiar estado → `AuditoriaConsumer` envía email de actualización al cliente
+- Al crear un pedido → `NotificacionConsumer` envía email de confirmación
+- Al cambiar estado → `AuditoriaConsumer` envía email de actualización
+- Destinatario: `clienteEmail` (claim `email` del JWT). Si el token no lo trae (el access token
+  de Cognito no lo incluye), se usa `MAIL_DEMO_RECIPIENT` (por defecto `gamehikari.tech@gmail.com`)
 - En errores → `basicNack(requeue=false)` → mensaje va a DLQ → se registra en log
 - En producción: reemplazar SMTP Gmail por AWS SES cambiando solo variables de entorno
 
@@ -99,15 +105,55 @@ La clave del mensaje es el `id` de la entidad, garantizando orden por partición
 
 ## Prerrequisitos
 
-- Java 17+
-- Maven 3.x
-- Docker Desktop
-- Node.js 18+ y Angular CLI (`npm install -g @angular/cli`)
-- MySQL Workbench (para conectar al RDS de AWS)
+**Con Docker (recomendado):** Docker Desktop y Node.js 18+.
+
+**Sin Docker para los microservicios:** además Java 17+, Maven 3.x y acceso al RDS de AWS
+(MySQL Workbench para administrarlo).
 
 ---
 
-## Levantar en local
+## Levantar todo con Docker (un solo comando)
+
+`backend/docker-compose.full.yml` levanta MySQL, el clúster RabbitMQ de 2 nodos (rabbit2 se
+une solo a rabbit1), el clúster Kafka (3 Zookeeper + 3 brokers + Kafka UI) y los 4
+microservicios. No necesita Java, Maven ni la base de datos de AWS: solo Docker Desktop.
+
+```powershell
+cd backend
+docker compose -f docker-compose.full.yml up -d --build
+```
+
+La primera vez tarda varios minutos (descarga imágenes y compila los microservicios).
+Después, el frontend se levanta aparte con `cd frontend` y `npm start`.
+
+| Servicio | URL |
+|---|---|
+| Frontend | http://localhost:4200 |
+| ms-productos / ms-pedidos / ms-rabbit-admin / ms-kafka-admin | http://localhost:8081 … 8084 |
+| RabbitMQ (nodo 1 / nodo 2) | http://localhost:15672 / http://localhost:15673 (guest/guest) |
+| Kafka UI | http://localhost:8090 |
+| MySQL | localhost:3307 (root/root) |
+
+Opcional, en un archivo `backend/.env`:
+- `JWK_SET_URI=https://cognito-idp.us-east-1.amazonaws.com/us-east-1_FiIcrh4Jk/.well-known/jwks.json`
+  activa la validación del JWT (sin token → 401, con token → 200).
+- `MAIL_PASSWORD=...` (contraseña de aplicación de Gmail) para que ms-pedidos envíe correos.
+
+Comandos útiles:
+
+```powershell
+docker compose -f docker-compose.full.yml ps                  # estado de los 14 contenedores
+docker compose -f docker-compose.full.yml logs -f ms-pedidos  # logs de un servicio
+docker exec rabbit1 rabbitmqctl cluster_status                # clúster de 2 nodos
+docker compose -f docker-compose.full.yml down                # apagar (los datos quedan en volúmenes)
+```
+
+> No lo levantes junto con `docker-compose.yml`, `docker-compose.cluster.yml` ni
+> `docker-compose.kafka.yml`: usan los mismos puertos y nombres de contenedor.
+
+---
+
+## Levantar en local (sin Docker para los microservicios)
 
 > En modo local los microservicios arrancan **sin validar JWT** (`JWK_SET_URI` vacío → `permitAll`).
 
@@ -190,6 +236,8 @@ Abre http://localhost:4200
 | ms-rabbit-admin health | http://localhost:8083/actuator/health |
 | ms-kafka-admin health | http://localhost:8084/actuator/health |
 
+> `/actuator/health` responde `UP` cuando el servicio está arriba y conectado a sus dependencias.
+
 ### 5. Documentación interactiva (Swagger)
 
 | Servicio | URL |
@@ -198,6 +246,26 @@ Abre http://localhost:4200
 | ms-pedidos | http://localhost:8082/swagger-ui.html |
 | ms-rabbit-admin | http://localhost:8083/swagger-ui.html |
 | ms-kafka-admin | http://localhost:8084/swagger-ui.html |
+
+---
+
+## Pruebas
+
+Cada microservicio tiene pruebas unitarias que se ejecutan al compilar:
+
+```powershell
+cd backend\ms-pedidos
+mvn test
+```
+
+| Microservicio | Qué prueban |
+|---|---|
+| ms-pedidos | Rechazo de pedido sin stock, reenvío del JWT a ms-productos, 401 sin token y CORS |
+| ms-productos | Búsqueda y eliminación de productos (`ProductoServiceTest`) |
+| ms-rabbit-admin | Llamadas a la API Management: listar, crear y eliminar colas (`RabbitAdminServiceTest`) |
+| ms-kafka-admin | Arranque del contexto de Spring (`MsKafkaAdminApplicationTests`) |
+
+`mvn package` compila y corre las pruebas; falla si alguna no pasa.
 
 ---
 
@@ -340,8 +408,10 @@ docker exec kafka1 kafka-broker-api-versions --bootstrap-server localhost:9092
 | `RABBITMQ_PASSWORD` | Contraseña RabbitMQ | `guest` |
 | `RABBITMQ_ADMIN_URL` | URL Management API RabbitMQ | `http://localhost:15672/api` |
 | `RABBITMQ_ERLANG_COOKIE` | Cookie para clúster RabbitMQ | — |
+| `SPRING_RABBITMQ_ADDRESSES` | Lista de nodos RabbitMQ (reemplaza host/port; la usa el compose completo) | — |
 | `MAIL_PASSWORD` | Contraseña de aplicación Gmail | vacío |
 | `MAIL_USERNAME` | Cuenta Gmail remitente | `gamehikari.tech@gmail.com` |
+| `MAIL_DEMO_RECIPIENT` | Destinatario cuando el JWT no trae email | `gamehikari.tech@gmail.com` |
 | `PRODUCTOS_SERVICE_URL` | URL de ms-productos (usado por ms-pedidos) | `http://localhost:8081` |
 
 Ver `backend/.env.example` para la lista completa.
@@ -363,13 +433,15 @@ HikariTech/
 │   ├── ms-rabbit-admin/         Spring Boot :8083 — administración RabbitMQ
 │   ├── ms-kafka-admin/          Spring Boot :8084 — administración Kafka
 │   ├── scripts/
-│   │   ├── sql/                 Scripts DDL para RDS Aurora MySQL
+│   │   ├── sql/                 Scripts DDL (RDS y MySQL del compose)
 │   │   └── setup-ec2.sh         Instalación en Ubuntu EC2
 │   ├── docker-compose.yml               RabbitMQ local (nodo único)
 │   ├── docker-compose.cluster.yml       RabbitMQ clúster 2 nodos (EC2)
 │   ├── docker-compose.kafka.yml         Kafka 3 brokers + 3 Zookeepers + Kafka UI
+│   ├── docker-compose.full.yml          Todo junto: MySQL + RabbitMQ x2 + Kafka + 4 microservicios
+│   ├── docker/rabbitmq/cluster.conf     Formación automática del clúster RabbitMQ
 │   └── .env.example                     Plantilla de variables de entorno
-├── frontend/                    Angular 18 + AWS Amplify v6 (Cognito PKCE)
+├── frontend/                    Angular 17 + AWS Amplify v6 (Cognito PKCE)
 │   └── src/
 │       ├── app/
 │       │   ├── core/            Guards, interceptors, auth service, role service
