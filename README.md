@@ -171,6 +171,14 @@ npm start
 
 Abre http://localhost:4200
 
+> `npm start` usa `environment.ts`: el frontend llama directo a los microservicios en
+> `localhost:8081`–`8084`. Para usar las URLs de API Gateway en AWS: `npm run start:aws`.
+>
+> Para probar la validación del JWT en local (sin token → 401, con token → 200), arranca
+> los microservicios con
+> `$env:JWK_SET_URI="https://cognito-idp.us-east-1.amazonaws.com/us-east-1_FiIcrh4Jk/.well-known/jwks.json"`.
+> ms-pedidos reenvía el JWT del usuario a ms-productos al descontar stock.
+
 ### 4. Verificación de salud
 
 | Servicio | URL |
@@ -368,6 +376,7 @@ HikariTech/
 │       │   └── features/        Productos, pedidos, admin (rabbit + kafka)
 │       └── environments/
 │           ├── environment.ts       Desarrollo local
+│           ├── environment.aws.ts   Desarrollo contra API Gateway (npm run start:aws)
 │           └── environment.prod.ts  Producción (API Gateway URLs)
 └── README.md
 ```
